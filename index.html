@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Cours de l’or</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1f2b;--mut:#667085;--bd:#e3e7ee;--up:#0a7d3b;--dn:#c0362c;--card:#f6f8fb;--gold:#b8860b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1117;--fg:#e6e9ef;--mut:#8b94a7;--bd:#262c3a;--up:#3ecf7a;--dn:#ff6b60;--card:#161b26;--gold:#e0b84a}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:22px 14px}
+h1{font-size:22px;margin:0 0 14px}
+h2{font-size:15px;margin:22px 0 8px;color:var(--mut);font-weight:500}
+label{display:inline-flex;flex-direction:column;gap:4px;color:var(--mut);font-size:13px;margin-bottom:14px}
+select,button{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font:inherit}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+.lab{color:var(--mut);font-size:13px}.big{font-size:24px;font-weight:600;color:var(--gold)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--bd);text-align:right}
+th{color:var(--mut);font-weight:500;font-size:13px}th:first-child,td:first-child{text-align:left}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.rg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.rg button{padding:4px 10px;font-size:13px;cursor:pointer}.rg button.on{border-color:var(--fg)}
+svg.ch{width:100%;height:auto;display:block;touch-action:pan-y}
+svg.ch text{fill:var(--mut);font-size:11px}
+.tip{min-height:22px;color:var(--mut);font-size:13px}
+small{display:block;color:var(--mut);margin-top:14px;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Cours de l’or</h1>
+  <label>Unité
+    <select id="unit">
+      <option value="oz">Once troy</option>
+      <option value="g">Gramme</option>
+      <option value="kg">Kilogramme</option>
+    </select>
+  </label>
+  <div class="cards" id="cards"></div>
+  <h2>Évolution</h2>
+  <table>
+    <thead><tr><th></th><th>Suisse (CHF)</th><th>Europe (EUR)</th></tr></thead>
+    <tbody id="chg"></tbody>
+  </table>
+  <h2>Historique</h2>
+  <div id="chart"></div>
+  <small id="upd"></small>
+  <small>Cours de marché (contrat à terme sur l’or converti en CHF et EUR), différés d’au moins 10 à 15 minutes, source Yahoo Finance (non officielle). Ce n’est pas le prix d’achat d’une pièce ou d’un lingot chez un négociant, qui inclut une prime. À titre d’information uniquement, ceci n’est pas un conseil financier.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const FAC={oz:1,g:1/31.1034768,kg:1000/31.1034768},LAB={oz:'once troy',g:'gramme',kg:'kilogramme'};
+const CUR={chf:'Suisse · CHF',eur:'Europe · EUR'};
+const G={W:600,H:190,L:56,R:8,T:10,B:22};
+let data=null,cur='chf',range=63;
+function load(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+$('unit').value=load('unit','oz');
+const unit=()=>$('unit').value;
+const f2=v=>v.toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=v=>v==null?'–':(v>0?'+':'')+f2(v)+' %';
+const fd=x=>x.split('-').reverse().join('.');
+const cls=v=>v==null?'':v>=0?'up':'dn';
+function chg(a,n){return a.length>n?(a[a.length-1]/a[a.length-1-n]-1)*100:null}
+function chgY(a){return a.length>200?(a[a.length-1]/a[0]-1)*100:null}
+function series(){const n=range>=250?data.dates.length:Math.min(range,data.dates.length);return{v:data[cur].slice(-n).map(x=>x*FAC[unit()]),d:data.dates.slice(-n)}}
+function chart(){
+  const{v,d}=series(),{W,H,L,R,T,B}=G,mn=Math.min(...v),mx=Math.max(...v),sp=(mx-mn)||1;
+  const X=i=>L+i*(W-L-R)/(v.length-1),Y=x=>T+(1-(x-mn)/sp)*(H-T-B);
+  const p=v.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1)).join('');
+  const col=v[v.length-1]>=v[0]?'var(--up)':'var(--dn)';
+  const b1=Object.keys(CUR).map(c=>`<button data-c="${c}" class="${c===cur?'on':''}">${c.toUpperCase()}</button>`).join('');
+  const b2=[[21,'1 mois'],[63,'3 mois'],[250,'1 an']].map(([n,l])=>`<button data-r="${n}" class="${n===range?'on':''}">${l}</button>`).join('');
+  $('chart').innerHTML=`<div class="rg">${b1}<span style="width:10px"></span>${b2}</div><svg class="ch" viewBox="0 0 ${W} ${H}" data-mn="${mn}" data-mx="${mx}">
+<text x="${L-6}" y="${T+4}" text-anchor="end">${f2(mx)}</text><text x="${L-6}" y="${H-B}" text-anchor="end">${f2(mn)}</text>
+<text x="${L}" y="${H-6}">${fd(d[0])}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${fd(d[d.length-1])}</text>
+<path d="${p}" fill="none" stroke="${col}" stroke-width="2"/>
+<line id="vl" y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="3" visibility="hidden"/><circle id="pt" r="4" fill="${col}" visibility="hidden"/></svg><div class="tip" id="tip">Survole ou glisse sur la courbe pour voir les valeurs.</div>`;
+}
+function render(){
+  if(!data){$('cards').innerHTML='<div class="card">Données indisponibles pour le moment.</div>';return}
+  const fac=FAC[unit()];
+  $('cards').innerHTML=Object.keys(CUR).map(c=>{const a=data[c],d=chg(a,1);return`<div class="card"><div class="lab">${CUR[c]} par ${LAB[unit()]}</div><div class="big">${f2(a[a.length-1]*fac)}</div><div class="${cls(d)}">${pct(d)} aujourd’hui</div></div>`}).join('');
+  $('chg').innerHTML=[['Jour',a=>chg(a,1)],['Semaine',a=>chg(a,5)],['Mois',a=>chg(a,21)],['Année',chgY]].map(([l,fn])=>{const c=fn(data.chf),e=fn(data.eur);return`<tr><td>${l}</td><td class="${cls(c)}">${pct(c)}</td><td class="${cls(e)}">${pct(e)}</td></tr>`}).join('');
+  chart();
+  $('upd').textContent='Dernière mise à jour : '+new Date(data.updated).toLocaleString('fr-CH');
+}
+async function refresh(){
+  try{data=await(await fetch('data.json?t='+Date.now())).json()}catch(e){data=null}
+  render();
+}
+$('chart').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.c)cur=b.dataset.c;if(b.dataset.r)range=+b.dataset.r;chart();
+});
+$('chart').addEventListener('pointermove',e=>{
+  const sv=e.target.closest('svg.ch');if(!sv||!data)return;
+  const{v,d}=series(),{W,H,L,R,T,B}=G,r=sv.getBoundingClientRect();
+  const fx=((e.clientX-r.left)/r.width*W-L)/(W-L-R),i=Math.max(0,Math.min(v.length-1,Math.round(fx*(v.length-1))));
+  const mn=+sv.dataset.mn,mx=+sv.dataset.mx,x=L+i*(W-L-R)/(v.length-1),y=T+(1-(v[i]-mn)/((mx-mn)||1))*(H-T-B);
+  const vl=sv.querySelector('#vl'),pt=sv.querySelector('#pt');
+  vl.setAttribute('x1',x);vl.setAttribute('x2',x);vl.setAttribute('visibility','visible');
+  pt.setAttribute('cx',x);pt.setAttribute('cy',y);pt.setAttribute('visibility','visible');
+  $('tip').textContent=fd(d[i])+' : '+f2(v[i])+' '+cur.toUpperCase();
+});
+$('unit').addEventListener('change',e=>{save('unit',e.target.value);render()});
+refresh();setInterval(refresh,300000);
+</script>
+</body>
+</html>
