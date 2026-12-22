@@ -1,22 +1,37 @@
 import json
 import sys
+import time
 from datetime import datetime, timezone
 
 import pandas as pd
 import yfinance as yf
 
+
+def close(sym):
+    """Télécharge les cours de clôture sur 1 an, un symbole à la fois (3 essais)."""
+    for essai in range(3):
+        try:
+            s = yf.Ticker(sym).history(period="1y", interval="1d", auto_adjust=False)["Close"]
+            if len(s) > 1:
+                s.index = s.index.tz_localize(None).normalize()
+                return s[~s.index.duplicated(keep="last")]
+        except Exception as e:
+            print(sym, "essai", essai + 1, "échec :", e)
+        time.sleep(3)
+    return None
+
+
 # Or en dollars par once troy (contrat à terme GC=F), converti avec les taux de change
-df = yf.download(["GC=F", "USDCHF=X", "EURUSD=X"], period="1y", interval="1d",
-                 group_by="ticker", auto_adjust=False, progress=False)
+usd = close("GC=F")
+usdchf = close("USDCHF=X")   # francs par dollar
+eurusd = close("EURUSD=X")   # dollars par euro
 
-d = pd.concat({
-    "usd": df["GC=F"]["Close"],
-    "usdchf": df["USDCHF=X"]["Close"],   # francs par dollar
-    "eurusd": df["EURUSD=X"]["Close"],   # dollars par euro
-}, axis=1).ffill().dropna()
-
-if len(d) < 2:
+if usd is None or usdchf is None or eurusd is None:
     sys.exit("Aucune donnée récupérée, data.json conservé tel quel.")
+
+d = pd.concat({"usd": usd, "usdchf": usdchf, "eurusd": eurusd}, axis=1).ffill().dropna()
+if len(d) < 2:
+    sys.exit("Pas assez de données, data.json conservé tel quel.")
 
 d["chf"] = d["usd"] * d["usdchf"]
 d["eur"] = d["usd"] / d["eurusd"]
